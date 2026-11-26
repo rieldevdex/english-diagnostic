@@ -441,6 +441,7 @@ function viewHome() {
       <button class="btn primary" data-go="session-2" ${A ? "" : "disabled"}>${A && (A.s2.text.W1 || A.s2.text.W2) ? "Continue" : "Begin"}</button></div></section>
   </div>
   <p class="small muted">You can stop and come back later on this device. Your answers are saved as you go.</p>
+  ${transferHTML()}
   ${STUDENT ? "" : `<p class="small muted" style="margin-top:24px">For teachers: <button class="link" data-go="teacher">open the marking and report view</button></p>`}
   </main>`;
 }
@@ -524,6 +525,28 @@ function viewDone(n) {
   <textarea class="code" readonly id="codebox">${esc(code)}</textarea>
   <div class="row"><button class="btn primary" id="copycode">Copy code</button><span class="small muted" id="copymsg"></span></div>
   <div class="row"><button class="btn" data-go="home">Back to start</button></div></div></main>`;
+}
+
+
+/* ---------- Move a test to another device ---------- */
+function transferHTML() {
+  return `<details class="sheet" id="transfer"><summary>Switch to another phone or computer</summary>
+  <div style="display:flex;flex-direction:column;gap:14px">
+  ${A ? `<div style="display:flex;flex-direction:column;gap:8px"><p><b>Moving from this device:</b> copy this code and paste it on the new device. Your answers, time and listening plays come with you.</p>
+    <textarea class="code" readonly id="xfercode">${esc(enc(A))}</textarea>
+    <div class="row"><button class="btn primary small" id="copyxfer">Copy code</button><span class="small muted" id="xfermsg"></span></div></div>` : ""}
+  <div style="display:flex;flex-direction:column;gap:8px"><p><b>Moving to this device:</b> paste the code from the other device.${A ? " This replaces the test on this device." : ""}</p>
+    <textarea class="code" id="xferin" placeholder="Paste the ELD1… code here"></textarea>
+    <div class="row"><button class="btn small" id="doxfer">Continue from this code</button><span class="small muted" id="xferinmsg"></span></div></div>
+  </div></details>`;
+}
+function readTransfer(str) {
+  const inc = dec(str);
+  if (!inc || typeof inc !== "object" || !inc.id || !inc.name || !inc.s1 || !inc.s2) throw new Error("bad");
+  inc.s1.ans ||= {}; inc.s1.unsure ||= {}; inc.s1.time ||= {}; inc.s1.plays ||= {};
+  inc.s2.text ||= { W1: "", W2: "" }; inc.s2.time ||= {};
+  inc.marks ||= { W: { scores: {}, tags: [], notes: "" }, S: { scores: {}, tags: [], notes: "" } };
+  return inc;
 }
 
 /* ---------- Teacher ---------- */
@@ -765,6 +788,14 @@ document.addEventListener("click", e => {
     const w1 = words(A.s2.text.W1), w2 = words(A.s2.text.W2);
     if ((w1 < 50 || w2 < 80) && !e.target.dataset.sure) { e.target.dataset.sure = "1"; e.target.textContent = "Submit anyway"; $("#finishbox2").insertAdjacentHTML("afterbegin", `<span class="small muted">One of your texts is very short. </span>`); return; }
     A.s2.done = true; A.s2.finished = new Date().toISOString(); save(); go("done-2"); return;
+  }
+  if (e.target.id === "copyxfer") { const box = $("#xfercode"); box.select(); copyText(box.value, $("#xfermsg")); return; }
+  if (e.target.id === "doxfer") {
+    const msg = $("#xferinmsg"); let inc;
+    try { inc = readTransfer($("#xferin").value); } catch { msg.textContent = "That code didn't work. Copy the whole code, starting with ELD1."; return; }
+    if (A && A.id !== inc.id && !e.target.dataset.sure) { e.target.dataset.sure = "1"; e.target.textContent = "Replace this device's test"; msg.textContent = `This device has a test for ${A.name}. Continuing will replace it with ${inc.name}'s.`; return; }
+    if (A && A.id !== inc.id) { const lib = library(); lib[A.id] = A; setLibrary(lib); }
+    stopAudio(); A = inc; dbStatus = "none"; save(); render(); showToast("Test moved to this device"); return;
   }
   if (e.target.id === "copycode") { const box = $("#codebox"); box.select(); copyText(box.value, $("#copymsg")); return; }
   if (e.target.id === "iamteacher") { teacherOK = true; store.set(K_TEACH, true); render(); return; }
